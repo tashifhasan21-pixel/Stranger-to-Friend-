@@ -1,0 +1,49 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stranger to Friend</title>
+<style>
+body{margin:0 auto;max-width:480px;padding:16px;background:#f3f1fb;color:#201a44;font:16px/1.5 system-ui,sans-serif}
+button,input{font:inherit;border:0;border-radius:22px;padding:8px 14px;margin:4px 4px 4px 0}button{background:#5a3fd6;color:#fff}button:disabled{opacity:.4}
+input{width:65%;background:#fff}[hidden]{display:none!important}
+#log{height:55vh;overflow:auto;background:#fff;border-radius:16px;padding:10px}
+p.m{background:#e4e0f7;border-radius:14px;padding:6px 12px;overflow-wrap:anywhere}p.me{background:#5a3fd6;color:#fff;margin-left:20%}
+</style></head><body>
+<h2><svg width="36" height="36" viewBox="0 0 48 48" aria-hidden="true"><path d="M4 8h26v20H14l-10 8z" fill="#5a3fd6"/><path d="M44 18H20v19h14l10 8z" fill="#ffb627"/></svg> Stranger to Friend</h2>
+<p id="status" role="status">Connecting…</p>
+<section id="home" hidden><h1>Talk first, names never</h1><p><small>Be kind. Do not share personal details. 18+ only.</small></p>
+<button id="start">Find a stranger</button><h3>My friends</h3><div id="friends"></div></section>
+<section id="chat" hidden><button id="back">Back</button> <b id="who"></b><div id="log"></div>
+<input id="text" maxlength="500" placeholder="Type a message" aria-label="Message"><button id="send">Send</button><br>
+<button id="add">Add friend</button><button id="block">Block</button><button id="report">Report</button></section>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const db=supabase.createClient('https://obarzgrsubbstqqqmpkb.supabase.co','sb_publishable_dBGr0ugrurYWIxmATDsgnw_rXS89de6');
+const $=i=>document.getElementById(i),say=t=>$('status').textContent=t;
+const nm=id=>['Blue Firefly','Quiet Cloud','Night Owl','Green Cricket','Red Kite'][id%5]+' #'+id;
+let me,room=null,last=0,mine=0,run=0;
+async function call(q){const{data,error}=await q;if(error){say('Error: '+error.message);throw error}return data}
+async function home(){run++;room=null;$('chat').hidden=true;$('home').hidden=false;$('start').disabled=false;say('');
+ const f=await call(db.from('rooms').select('id').eq('fa',true).eq('fb',true).eq('closed',false));
+ $('friends').replaceChildren(...f.map(r=>{const b=document.createElement('button');b.textContent=nm(r.id);b.onclick=()=>open(r.id);return b}));
+ if(!f.length)$('friends').textContent='No friends yet.'}
+async function open(id){const v=++run;room=id;last=0;mine=0;$('home').hidden=true;$('chat').hidden=false;$('who').textContent=nm(id);$('log').replaceChildren();say('');
+ while(v===run){
+  const m=await call(db.from('messages').select('*').eq('room_id',id).gt('id',last).order('id').limit(100));
+  const r=await call(db.from('rooms').select('*').eq('id',id).single());
+  if(v!==run)return;
+  m.forEach(x=>{const p=document.createElement('p');p.className='m'+(x.sender===me?' me':'');p.textContent=x.body;$('log').append(p);last=x.id;if(x.sender===me)mine++;$('log').scrollTop=1e7});
+  const sent=r.a===me?r.fa:r.fb;
+  $('add').disabled=sent||mine<5||r.closed;
+  $('add').textContent=r.fa&&r.fb?'Friends':sent?'Request sent':(r.fa||r.fb)?'Accept friend':'Add friend';
+  $('send').disabled=r.closed;if(r.closed)say('This chat has ended.');
+  await new Promise(s=>setTimeout(s,2000));
+ }}
+$('start').onclick=async()=>{const v=++run;$('start').disabled=true;say('Looking for a stranger… keep this page open.');
+ while(v===run){const id=await call(db.rpc('find_match'));if(v!==run)return;if(id)return open(id);await new Promise(s=>setTimeout(s,3000))}};
+$('send').onclick=async()=>{const t=$('text').value.trim();if(!t)return;await call(db.from('messages').insert({room_id:room,body:t}));$('text').value=''};
+$('add').onclick=()=>call(db.rpc('add_friend',{r:room}));
+$('back').onclick=home;
+for(const k of['block','report'])$(k).onclick=async()=>{await call(db.rpc('block_room',{r:room,report:k==='report'}));home()};
+(async()=>{let{data:{session}}=await db.auth.getSession();
+ if(!session)session=(await call(db.auth.signInAnonymously())).session;
+ me=session.user.id;home()})();
+</script></body></html>
